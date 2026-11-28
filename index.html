@@ -2,100 +2,136 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <!-- Zoom autorisé : les textes des diapos (≈ 14 pt sur 1920 pt de large) sont illisibles sans pincement sur mobile -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Portfolio de Marli Simons : vidéo, performance, installation, photographie. Paris.">
+  <meta name="theme-color" content="#ffffff">
   <title>Marli Simons</title>
+  <link rel="modulepreload" href="./pdfjs/pdf.mjs">
+  <noscript><meta http-equiv="refresh" content="0;url=src.pdf"></noscript>
   <style>
     @font-face {
-    font-family: "self-modern_regular";
-    src: url("/self-modern_regular.ttf");
-  }
+      font-family: "self-modern_regular";
+      src: url("./self-modern_regular.ttf") format("truetype");
+      font-display: swap;
+    }
+
+    /* Dimensions d'une diapo (en pt). Corrigées dès la lecture de la page 1. */
+    :root { --pw: 1920; --ph: 1080; }
+
     html, body {
       margin: 0;
       padding: 0;
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
-      background: white;
+      background: #fff;
     }
-    
-    #viewer-container {
-      width: 100vw;
-      height: 100dvh; /* Dynamic viewport height - s'adapte aux barres Safari */
-      overflow-y: scroll;
-      overflow-x: hidden;
-      scroll-behavior: smooth;
+
+    /* Le document défile lui-même (pas de conteneur interne) : la barre d'outils iOS se rétracte,
+       les touches natives, la recherche dans la page et le retour en haut par tap fonctionnent. */
+    html {
       scrollbar-width: none;
       -ms-overflow-style: none;
     }
-    
-    #viewer-container::-webkit-scrollbar {
-      display: none;
+    html::-webkit-scrollbar { display: none; }
+
+    @media (prefers-reduced-motion: no-preference) {
+      html { scroll-behavior: smooth; }
     }
-    
+
+    /* Écrans larges : une diapo « s'aimante » au centre de l'écran */
+    @media (min-aspect-ratio: 1/1) {
+      html { scroll-snap-type: y proximity; }
+    }
+
     #viewer {
       width: 100%;
-      margin: 0;
-      padding: 0;
+      --k: 1; /* largeur affichée d'une diapo / largeur du PDF, mis à jour en JS */
     }
-    
-    .page-container {
-      margin: 0;
-      background: white;
-      width: 100%;
-      min-height: 100vh;
+
+    .page {
       display: flex;
       justify-content: center;
       align-items: center;
+      width: 100%;
+      background: #fff;
+      scroll-snap-align: center;
     }
 
+    /* Le wrapper existe toujours : le ratio 16:9 réserve la hauteur exacte, sans aucun saut de mise en page,
+       et sa largeur est plafonnée pour qu'une diapo ne dépasse jamais la hauteur de l'écran. */
     .page-wrapper {
       position: relative;
+      flex: none;
+      width: min(100%, calc(100vh * var(--pw) / var(--ph)));
+      width: min(100%, calc(100dvh * var(--pw) / var(--ph)));
+      aspect-ratio: var(--pw) / var(--ph);
+      background: #f6f6f6;
+      overflow: hidden;
     }
 
-    canvas {
-      display: block;
-      width: 100%;
-      height: auto;
-    }
-
-    /* Couche d'annotations : rend les liens du PDF cliquables dans le navigateur */
-    .annotationLayer {
+    .page-wrapper > canvas {
       position: absolute;
-      top: 0;
-      left: 0;
-      pointer-events: none;
-      transform-origin: 0 0;
-      z-index: 2;
-    }
-
-    .annotationLayer section {
-      position: absolute;
-      text-align: initial;
-      pointer-events: auto;
-      box-sizing: border-box;
-      transform-origin: 0 0;
-    }
-
-    .annotationLayer .linkAnnotation > a {
-      position: absolute;
-      top: 0;
-      left: 0;
+      inset: 0;
       width: 100%;
       height: 100%;
-      font-size: 1em;
+      display: block;
     }
 
-    /* Liens auto-détectés depuis le texte (le PDF n'a pas de vraies annotations de lien) */
+    @media (prefers-reduced-motion: no-preference) {
+      .page-wrapper > canvas { animation: appear .35s ease-out; }
+    }
+    @keyframes appear { from { opacity: 0; } }
+
+    /* Couche texte (sélection, Ctrl+F, lecteurs d'écran) : dessinée à l'échelle 1 puis mise à l'échelle en CSS.
+       Règles reprises de pdf_viewer.css (pdf.js, Apache-2.0), limitées à l'essentiel. */
+    .textLayer {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: calc(var(--pw) * 1px);
+      height: calc(var(--ph) * 1px);
+      transform-origin: 0 0;
+      transform: scale(var(--k));
+      overflow: clip;
+      line-height: 1;
+      text-align: initial;
+      -webkit-text-size-adjust: none;
+      text-size-adjust: none;
+      z-index: 1;
+      --total-scale-factor: 1;
+      --scale-round-x: 1px;   /* pdf.js 6 pose width/height en ligne avec round(…, var(--scale-round-x/y)) */
+      --scale-round-y: 1px;
+      --min-font-size: 1;
+      --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+      --min-font-size-inv: calc(1 / var(--min-font-size));
+    }
+    .textLayer :is(span, br) {
+      color: transparent;
+      position: absolute;
+      white-space: pre;
+      cursor: text;
+      transform-origin: 0 0;
+      -webkit-user-select: text;
+      user-select: text;
+    }
+    .textLayer > :not(.markedContent),
+    .textLayer .markedContent span:not(.markedContent) {
+      --font-height: 0;
+      font-size: calc(var(--text-scale-factor) * var(--font-height));
+      --scale-x: 1;
+      --rotate: 0deg;
+      transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+    }
+    .textLayer .markedContent { display: contents; }
+    .textLayer ::selection { background: rgba(0, 0, 255, .25); color: transparent; }
+
+    /* Liens (vrais liens du PDF + URL, e-mails et téléphones détectés dans le texte), en pourcentages :
+       ils restent alignés à toute taille sans recalcul. */
     .linkLayer {
       position: absolute;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 100%;
-      pointer-events: none;
+      inset: 0;
       z-index: 3;
+      pointer-events: none;
     }
-
     .linkLayer a {
       position: absolute;
       display: block;
@@ -103,7 +139,11 @@
       cursor: pointer;
       background: transparent;
     }
-    
+    .linkLayer a:focus-visible {
+      outline: 2px solid #06c;
+      outline-offset: 2px;
+    }
+
     #loading {
       position: fixed;
       top: 50%;
@@ -111,7 +151,7 @@
       transform: translate(-50%, -50%);
       color: #666;
       font-size: 18px;
-      font-family: 'self-modern_regular';
+      font-family: 'self-modern_regular', serif;
       font-weight: 400;
       letter-spacing: 0.5px;
       background: rgba(255, 255, 255, 0.95);
@@ -124,18 +164,13 @@
       transition: opacity 0.8s ease-out;
       z-index: 1000;
     }
-    
-    #loading.fade-out {
-      opacity: 0;
-    }
-    
-    .dots {
-      display: flex;
-      gap: 8px;
-      align-items: center;
-      height: 20px;
-    }
-    
+    #loading.fade-out { opacity: 0; pointer-events: none; }
+
+    /* Chargement lent : on propose le PDF brut au lieu d'une redirection forcée */
+    #loading .fallback { display: none; color: inherit; margin-left: 14px; }
+    .slow #loading .fallback { display: inline; }
+
+    .dots { display: flex; gap: 8px; align-items: center; height: 20px; }
     .dot {
       width: 4px;
       height: 4px;
@@ -143,87 +178,87 @@
       border-radius: 50%;
       animation: bounce 1.2s infinite;
     }
-    
-    .dot:nth-child(1) {
-      animation-delay: 0s;
-    }
-    
-    .dot:nth-child(2) {
-      animation-delay: 0.3s;
-    }
-    
-    .dot:nth-child(3) {
-      animation-delay: 0.6s;
-    }
-    
+    .dot:nth-child(1) { animation-delay: 0s; }
+    .dot:nth-child(2) { animation-delay: 0.3s; }
+    .dot:nth-child(3) { animation-delay: 0.6s; }
     @keyframes bounce {
-      0%, 100% {
-        transform: translateY(0);
-      }
-      25% {
-        transform: translateY(-9px);
-      }
-      50% {
-        transform: translateY(0);
-      }
+      0%, 100% { transform: translateY(0); }
+      25% { transform: translateY(-9px); }
+      50% { transform: translateY(0); }
     }
   </style>
 </head>
 <body>
-  <div id="loading">
+  <div id="loading" role="status">
     <span>chargement du pdf</span>
     <div class="dots">
       <div class="dot"></div>
       <div class="dot"></div>
       <div class="dot"></div>
     </div>
-  </div>
-  
-  <div id="viewer-container">
-    <div id="viewer"></div>
+    <a class="fallback" href="src.pdf">ouvrir le pdf</a>
   </div>
 
-  <!-- Filet de sécurité : script CLASSIQUE (volontairement en JS ancien, sans
-       arrow/const/template) pour s'exécuter même si le module ES échoue sur un
-       navigateur trop vieux. Si le PDF n'est pas chargé après le délai, on
-       ouvre directement le PDF dans le navigateur. -->
+  <main id="viewer"></main>
+
+  <!-- Filet de sécurité : script CLASSIQUE (JS ancien volontaire) pour s'exécuter même si le module échoue.
+       - nomodule : redirection immédiate vers le PDF, sans attendre
+       - erreur avant le premier affichage : redirection après 4 s (laisse passer les rejets bénins)
+       - chargement lent : simple lien « ouvrir le pdf », sans redirection forcée -->
+  <script nomodule>location.replace('src.pdf');</script>
   <script>
     (function () {
-      var TIMEOUT_MS = 10000;
       window.__pdfLoaded = false;
-      window.__pdfFallbackTimer = setTimeout(function () {
-        if (window.__pdfLoaded) return;
-        window.location.href = 'src.pdf';
-      }, TIMEOUT_MS);
+      var failTimer = null;
+      function fail() {
+        if (window.__pdfLoaded || failTimer) return;
+        failTimer = setTimeout(function () {
+          if (!window.__pdfLoaded) location.replace('src.pdf');
+        }, 4000);
+      }
+      window.__pdfFail = fail;
+      window.addEventListener('error', function (e) { if (!e.target || e.target === window) fail(); });
+      window.addEventListener('unhandledrejection', fail);
+      setTimeout(function () {
+        if (!window.__pdfLoaded) document.documentElement.className += ' slow';
+      }, 15000);
     })();
   </script>
 
-  <script type="module">
+  <script type="module" onerror="__pdfFail()">
   import * as pdfjsLib from './pdfjs/pdf.mjs';
 
   pdfjsLib.GlobalWorkerOptions.workerSrc = './pdfjs/pdf.worker.mjs';
 
-  const url = 'src.pdf';
+  const PDF_URL = 'src.pdf';
+
+  /* Réglages déduits du PDF (24 pages 16:9 de 1920 × 1080 pt, images jusqu'à 300 ppi) */
+  const MAX_CANVAS_W = 3840;       /* 2 × la largeur native : au-delà, aucun détail supplémentaire à gagner */
+  const LIVE_PIXEL_BUDGET = 48e6;  /* ≈ 190 Mo de canvas au maximum en mémoire (iOS en tolère ~ 250-380 Mo) */
+  const NEAR_MARGIN = '100% 0px';  /* on prépare les pages à un écran du viewport */
+
+  const viewer = document.getElementById('viewer');
+  const loadingDiv = document.getElementById('loading');
+
   let pdfDoc = null;
   let currentPage = 1;
-  let placeholderRatio = 1.414; /* hauteur/largeur, raffiné dès la 1re page */
-  const pageElements = [];
-  const renderedPages = new Set();
+  let PW = 1920, PH = 1080;        /* dimensions de la page 1, lues dans le PDF */
+  const pages = [];                /* { n, el, wrapper, status, token, task, canvas, pixels, textLayer, linksDone, failures } */
+  const wanted = new Set();        /* pages proches de l'écran, à garder nettes */
+  let livePixels = 0;
+  let pumping = false;
+  let painted = false;
 
-  const loadingDiv = document.getElementById('loading');
-  const viewerContainer = document.getElementById('viewer-container');
-  const viewer = document.getElementById('viewer');
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
-  /* Device pixel ratio for high-resolution rendering */
-  const pixelRatio = window.devicePixelRatio || 1;
+  /* ---------- Navigation ---------- */
 
-  function goToPage(pageNum) {
-    if (!pdfDoc || pageNum < 1 || pageNum > pdfDoc.numPages) return;
-    currentPage = pageNum;
-    pageElements[pageNum - 1].scrollIntoView({ behavior: 'smooth', block: 'start' });
+  function goToPage(n) {
+    if (!pdfDoc || n < 1 || n > pdfDoc.numPages) return;
+    currentPage = n;
+    pages[n - 1].el.scrollIntoView({ block: 'center', behavior: reducedMotion.matches ? 'auto' : 'smooth' });
   }
 
-  /* Résout une destination interne (lien intra-PDF) vers un numéro de page */
   async function resolveDestPage(dest) {
     let explicit = dest;
     if (typeof dest === 'string') explicit = await pdfDoc.getDestination(dest);
@@ -234,252 +269,343 @@
     return null;
   }
 
-  /* Service de liens minimal : liens externes (nouvel onglet) + liens internes (scroll) */
-  const linkService = {
-    externalLinkEnabled: true,
-    addLinkAttributes(link, href) {
-      link.href = href;
-      link.target = '_blank';
-      link.rel = 'noopener noreferrer nofollow';
-    },
-    getDestinationHash() { return '#'; },
-    getAnchorUrl() { return '#'; },
-    async goToDestination(dest) {
-      try {
-        const idx = await resolveDestPage(dest);
-        if (idx != null) goToPage(idx + 1);
-      } catch (e) { console.error('Lien interne non résolu:', e); }
-    },
-    goToPage(n) { goToPage(n); },
-    executeNamedAction() {},
-    executeSetOCGState() {},
-    isPageVisible() { return true; },
-    isPageCached() { return true; },
-  };
+  /* ---------- Liens ---------- */
 
-  /* Détection d'URLs/emails dans un fragment de texte */
-  const URL_RE = /^(https?:\/\/\S+|www\.\S+|[^\s@]+@[^\s@]+\.[^\s@]+|[a-z0-9-]+\.(?:com|fr|net|org|io|co|be|ch|eu)(?:\/\S*)?)$/i;
+  const RE_URL = /^(?:https?:\/\/\S+|www\.\S+)$/i;
+  const RE_MAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+  const RE_TEL = /^\+\d{1,3}(?:[ .-]?\d{1,3}){2,5}$/;   /* +33 6 72 70 89 37 */
+  const RE_DOMAIN = /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|fr|net|org|io|co|be|ch|eu)(?:\/\S*)?$/i;
 
-  function toHref(raw) {
-    const s = raw.replace(/[).,;:]+$/, '');
-    if (/^https?:\/\//i.test(s)) return s;
-    if (/^[^\s@]+@[^\s@]+$/.test(s)) return 'mailto:' + s;
-    return 'https://' + s;
+  function autoHref(text) {
+    const s = text.replace(/[).,;:]+$/, '');
+    if (RE_MAIL.test(s)) return 'mailto:' + s;
+    if (RE_TEL.test(s)) return 'tel:' + s.replace(/[^\d+]/g, '');
+    if (/^https?:\/\//i.test(s) && RE_URL.test(s)) return s;
+    if (RE_URL.test(s) || RE_DOMAIN.test(s)) return 'https://' + s;
+    return null;
   }
 
-  /* Pose des liens cliquables transparents sur les URLs trouvées dans le texte de la page */
-  async function buildTextLinks(page, cssViewport, scale, wrapper) {
-    const textContent = await page.getTextContent();
-    let layer = null;
+  const pct = (v, total) => `${(v / total) * 100}%`;
+  /* rectangle PDF (origine en bas à gauche) → rectangle viewport (origine en haut à gauche), valable dans toutes les versions de pdf.js */
+  function toViewportRect(vp, [x1, y1, x2, y2]) {
+    const [a, b] = vp.convertToViewportPoint(x1, y1);
+    const [c, d] = vp.convertToViewportPoint(x2, y2);
+    return [Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d)];
+  }
+  const overlaps = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
 
-    for (const item of textContent.items) {
-      const text = (item.str || '').trim();
-      if (!text || !URL_RE.test(text)) continue;
-
-      const tx = pdfjsLib.Util.transform(cssViewport.transform, item.transform);
-      const fontHeight = Math.hypot(tx[2], tx[3]);
-      const widthPx = item.width * scale;
-      const left = tx[4];
-      const top = tx[5] - fontHeight;
-
-      if (!layer) {
-        layer = document.createElement('div');
-        layer.className = 'linkLayer';
-        wrapper.appendChild(layer);
+  function placeLink(layer, rect, vp, attrs) {
+    const a = document.createElement('a');
+    if (attrs.href) {
+      a.href = attrs.href;
+      if (/^https?:/i.test(attrs.href)) {
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer nofollow';
       }
+    } else {
+      a.href = '#';
+      a.addEventListener('click', async (e) => {
+        e.preventDefault();
+        try {
+          const idx = await resolveDestPage(attrs.dest);
+          if (idx != null) goToPage(idx + 1);
+        } catch (err) { console.error('Lien interne non résolu :', err); }
+      });
+    }
+    a.title = attrs.title || '';
+    a.setAttribute('aria-label', attrs.title || 'lien');
+    a.style.left = pct(rect[0], vp.width);
+    a.style.top = pct(rect[1], vp.height);
+    a.style.width = pct(rect[2] - rect[0], vp.width);
+    a.style.height = pct(rect[3] - rect[1], vp.height);
+    layer.appendChild(a);
+  }
 
-      const a = document.createElement('a');
-      a.href = toHref(text);
-      a.target = '_blank';
-      a.rel = 'noopener noreferrer nofollow';
-      a.title = text;
-      a.style.left = `${left}px`;
-      a.style.top = `${top - fontHeight * 0.2}px`;
-      a.style.width = `${widthPx}px`;
-      a.style.height = `${fontHeight * 1.4}px`;
-      layer.appendChild(a);
+  /* Vrais liens du PDF d'abord ; puis détection dans le texte, sauf là où un vrai lien existe déjà
+     (les URL Vimeo sont à la fois du texte et des annotations : sans ce filtre, les liens sont doublés). */
+  async function buildLinks(page, vp) {
+    const layer = document.createElement('div');
+    layer.className = 'linkLayer';
+    const covered = [];
+
+    const annotations = await page.getAnnotations({ intent: 'display' });
+    for (const an of annotations) {
+      if (an.subtype !== 'Link' || !an.rect) continue;
+      const rect = toViewportRect(vp, an.rect);
+      if (an.url) {
+        covered.push(rect);
+        placeLink(layer, rect, vp, { href: an.url, title: an.url });
+      } else if (an.dest) {
+        covered.push(rect);
+        placeLink(layer, rect, vp, { dest: an.dest, title: 'aller à la page' });
+      }
+    }
+
+    const { items } = await page.getTextContent();
+    for (const it of items) {
+      const text = (it.str || '').trim();
+      if (!text) continue;
+      const href = autoHref(text);
+      if (!href) continue;
+      const [x, y] = [it.transform[4], it.transform[5]];
+      const rect = toViewportRect(vp, [x, y - it.height * 0.3, x + it.width, y + it.height * 0.95]);
+      if (covered.some((c) => overlaps(c, rect))) continue;
+      placeLink(layer, rect, vp, { href, title: text });
+    }
+
+    return layer.childElementCount ? layer : null;
+  }
+
+  /* ---------- Mémoire : une page = un canvas, libéré quand il s'éloigne ---------- */
+
+  function targetCanvasWidth() {
+    const css = viewer.clientWidth;
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    /* Petits écrans : le texte des diapos est minuscule, on garde une marge de netteté pour le zoom au pincement */
+    const headroom = css < 800 ? 2 : 1;
+    return Math.min(Math.round(css * dpr * headroom), MAX_CANVAS_W);
+  }
+
+  function dropCanvas(p) {
+    if (!p.canvas) return;
+    livePixels -= p.pixels;
+    p.canvas.width = 0;            /* libère réellement la mémoire (Safari) */
+    p.canvas.height = 0;
+    p.canvas.remove();
+    p.canvas = null;
+    p.pixels = 0;
+  }
+
+  function evict(p) {
+    if (p.status === 'empty') return;
+    p.token++;                     /* invalide un rendu encore en vol */
+    p.task?.cancel();
+    dropCanvas(p);
+    p.textLayer?.remove();
+    p.textLayer = null;
+    p.status = 'empty';
+  }
+
+  /* Au-delà du budget, on libère les pages les plus éloignées de la page courante (jamais celles proches de l'écran) */
+  function trim() {
+    if (livePixels <= LIVE_PIXEL_BUDGET) return;
+    const victims = pages
+      .filter((p) => p.canvas && !wanted.has(p.n))
+      .sort((a, b) => Math.abs(b.n - currentPage) - Math.abs(a.n - currentPage));
+    for (const p of victims) {
+      if (livePixels <= LIVE_PIXEL_BUDGET) break;
+      evict(p);
     }
   }
 
-  async function renderPage(pageNumber) {
-    if (renderedPages.has(pageNumber)) return;
-    renderedPages.add(pageNumber); /* réserve tôt pour éviter un double rendu */
+  /* ---------- Rendu ---------- */
+
+  function firstPaint() {
+    if (painted) return;
+    painted = true;
+    window.__pdfLoaded = true;
+    loadingDiv.classList.add('fade-out');
+    setTimeout(() => { loadingDiv.style.display = 'none'; }, 800);
+  }
+
+  async function decorate(page, p, token) {
+    const vp = page.getViewport({ scale: 1 });   /* échelle 1 : les couches suivent le wrapper en CSS */
+
+    if (!p.linksDone) {
+      p.linksDone = true;
+      try {
+        const layer = await buildLinks(page, vp);
+        if (layer) p.wrapper.appendChild(layer);
+      } catch (err) {
+        p.linksDone = false;
+        console.warn(`Liens page ${p.n} :`, err);
+      }
+    }
 
     try {
-      const page = await pdfDoc.getPage(pageNumber);
-
-      const QUALITY = 2;          /* sur-échantillonnage : marge de netteté au zoom */
-      const MAX_CANVAS_PX = 4096; /* plafond par dimension (limites mémoire/canvas mobiles) */
-
-      const containerWidth = viewerContainer.clientWidth;
-      const baseViewport = page.getViewport({ scale: 1 });
-      const scale = containerWidth / baseViewport.width; /* échelle d'affichage CSS */
-
-      /* échelle de rastérisation, plafonnée pour ne pas dépasser 4096 px par côté */
-      const maxScale = MAX_CANVAS_PX / Math.max(baseViewport.width, baseViewport.height);
-      const renderScale = Math.min(scale * pixelRatio * QUALITY, maxScale);
-      const renderViewport = page.getViewport({ scale: renderScale });
-      const cssHeight = baseViewport.height * scale;
-
-      const wrapper = document.createElement('div');
-      wrapper.className = 'page-wrapper';
-      wrapper.style.width = `${containerWidth}px`;
-      wrapper.style.height = `${cssHeight}px`;
-
-      const canvas = document.createElement('canvas');
-      const context = canvas.getContext('2d');
-      canvas.width = renderViewport.width;
-      canvas.height = renderViewport.height;
-      canvas.style.width = `${containerWidth}px`;
-      canvas.style.height = `${cssHeight}px`;
-      wrapper.appendChild(canvas);
-
-      await page.render({ canvasContext: context, viewport: renderViewport }).promise;
-
-      const cssViewport = page.getViewport({ scale });
-
-      /* 1) Vraies annotations de lien du PDF (si présentes) */
-      const annotations = await page.getAnnotations({ intent: 'display' });
-      if (annotations.length) {
-        const annotationDiv = document.createElement('div');
-        annotationDiv.className = 'annotationLayer';
-        annotationDiv.style.setProperty('--total-scale-factor', scale);
-        wrapper.appendChild(annotationDiv);
-
-        const annotationLayer = new pdfjsLib.AnnotationLayer({
-          div: annotationDiv, page, viewport: cssViewport, linkService,
-        });
-        await annotationLayer.render({
-          annotations, viewport: cssViewport, linkService, renderForms: false,
-        });
-      }
-
-      /* 2) Liens auto-détectés depuis le texte (ce PDF n'a pas d'annotations) */
-      await buildTextLinks(page, cssViewport, scale, wrapper);
-
-      const pageContainer = pageElements[pageNumber - 1];
-      pageContainer.replaceChildren(wrapper);
-      pageContainer.style.minHeight = 'auto';
-    } catch (error) {
-      renderedPages.delete(pageNumber); /* permet une nouvelle tentative */
-      console.error(`Erreur de rendu page ${pageNumber}:`, error);
+      const container = document.createElement('div');
+      container.className = 'textLayer';
+      const textLayer = new pdfjsLib.TextLayer({ textContentSource: page.streamTextContent(), container, viewport: vp });
+      await textLayer.render();
+      if (token !== p.token) return;
+      p.textLayer?.remove();
+      p.textLayer = container;
+      p.wrapper.appendChild(container);
+    } catch (err) {
+      console.warn(`Texte page ${p.n} :`, err);
     }
   }
 
-  /* Rend les pages à l'approche du viewport (2 écrans d'avance) */
-  const observer = new IntersectionObserver((entries) => {
-    for (const entry of entries) {
-      if (entry.isIntersecting) {
-        renderPage(Number(entry.target.dataset.pageNumber));
+  async function renderPage(p) {
+    if (p.status !== 'empty' && p.status !== 'stale') return;
+    p.status = 'busy';
+    const token = ++p.token;
+
+    try {
+      const page = await pdfDoc.getPage(p.n);
+      if (token !== p.token) return;
+
+      const base = page.getViewport({ scale: 1 });
+      if (Math.abs(base.width / base.height - PW / PH) > 0.001) {   /* page de format différent : ne devrait pas arriver ici */
+        p.wrapper.style.setProperty('--pw', base.width);
+        p.wrapper.style.setProperty('--ph', base.height);
       }
+
+      const viewport = page.getViewport({ scale: targetCanvasWidth() / base.width });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.floor(viewport.width);
+      canvas.height = Math.floor(viewport.height);
+      canvas.setAttribute('aria-hidden', 'true');
+      const ctx = canvas.getContext('2d', { alpha: false });   /* canvas opaque : composition plus rapide */
+
+      p.task = page.render({ canvas, canvasContext: ctx, viewport });
+      await p.task.promise;
+      if (token !== p.token) return;                           /* évincée ou obsolète pendant le rendu */
+
+      dropCanvas(p);                                           /* remplace l'ancienne version (changement de taille) */
+      p.wrapper.prepend(canvas);
+      p.canvas = canvas;
+      p.pixels = canvas.width * canvas.height;
+      livePixels += p.pixels;
+      p.status = 'ready';
+      p.failures = 0;
+      firstPaint();
+      trim();
+
+      await decorate(page, p, token);
+      page.cleanup();                                          /* libère listes d'opérateurs et images décodées */
+    } catch (err) {
+      if (err?.name === 'RenderingCancelledException' || token !== p.token) return;
+      console.error(`Erreur de rendu page ${p.n} :`, err);
+      p.status = ++p.failures >= 2 ? 'error' : 'empty';        /* un nouvel essai, puis on abandonne cette page */
     }
-  }, { root: viewerContainer, rootMargin: '200% 0px' });
+  }
+
+  /* Un seul rendu à la fois (le dessin se fait sur le thread principal), toujours la page voulue la plus proche */
+  async function pump() {
+    if (pumping) return;
+    pumping = true;
+    try {
+      for (;;) {
+        let best = null;
+        for (const n of wanted) {
+          const p = pages[n - 1];
+          if (p.status !== 'empty' && p.status !== 'stale') continue;
+          if (!best || Math.abs(n - currentPage) < Math.abs(best.n - currentPage)) best = p;
+        }
+        if (!best) break;
+        await renderPage(best);
+      }
+    } finally {
+      pumping = false;
+    }
+  }
+
+  /* ---------- Observers ---------- */
+
+  const near = new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      const n = Number(e.target.dataset.pageNumber);
+      if (e.isIntersecting) wanted.add(n); else wanted.delete(n);
+    }
+    pump();
+  }, { rootMargin: NEAR_MARGIN });
+
+  /* Page courante : une ligne fine au centre de l'écran, un événement par changement de page */
+  const centerLine = new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      if (e.isIntersecting) currentPage = Number(e.target.dataset.pageNumber);
+    }
+  }, { rootMargin: '-50% 0px -50% 0px' });
+
+  /* ---------- Démarrage ---------- */
 
   try {
-    /* disableAutoFetch : ne télécharge que les fragments des pages affichées
-       (requêtes HTTP Range) au lieu des 30 Mo d'un coup → premier affichage rapide */
     pdfDoc = await pdfjsLib.getDocument({
-      url,
-      disableAutoFetch: true,
+      url: PDF_URL,
+      disableAutoFetch: true,   /* requêtes Range : on ne télécharge que les pages affichées */
       disableStream: false,
     }).promise;
 
-    /* Ratio de page pour des placeholders de bonne hauteur (scroll stable) */
-    const firstPage = await pdfDoc.getPage(1);
-    const fv = firstPage.getViewport({ scale: 1 });
-    placeholderRatio = fv.height / fv.width;
-    const placeholderHeight = viewerContainer.clientWidth * placeholderRatio;
+    const first = await pdfDoc.getPage(1);
+    const v = first.getViewport({ scale: 1 });
+    PW = v.width;
+    PH = v.height;
+    viewer.style.setProperty('--pw', PW);
+    viewer.style.setProperty('--ph', PH);
 
-    for (let pageNumber = 1; pageNumber <= pdfDoc.numPages; pageNumber++) {
-      const pageContainer = document.createElement('div');
-      pageContainer.className = 'page-container';
-      pageContainer.dataset.pageNumber = pageNumber;
-      pageContainer.style.minHeight = `${placeholderHeight}px`;
-      viewer.appendChild(pageContainer);
-      pageElements.push(pageContainer);
-      observer.observe(pageContainer);
+    for (let n = 1; n <= pdfDoc.numPages; n++) {
+      const el = document.createElement('section');
+      el.className = 'page';
+      el.dataset.pageNumber = n;
+      const wrapper = document.createElement('div');
+      wrapper.className = 'page-wrapper';
+      wrapper.setAttribute('role', 'group');
+      wrapper.setAttribute('aria-label', `Page ${n} sur ${pdfDoc.numPages}`);
+      el.appendChild(wrapper);
+      viewer.appendChild(el);
+      pages.push({ n, el, wrapper, status: 'empty', token: 0, task: null, canvas: null, pixels: 0, textLayer: null, linksDone: false, failures: 0 });
+      near.observe(el);
+      centerLine.observe(el);
     }
-
-    /* Premier affichage : rendu immédiat de la page 1 */
-    await renderPage(1);
-
-    /* succès : on désamorce le filet de sécurité */
-    window.__pdfLoaded = true;
-    clearTimeout(window.__pdfFallbackTimer);
-
-    loadingDiv.classList.add('fade-out');
-    setTimeout(() => { loadingDiv.style.display = 'none'; }, 800);
-
   } catch (error) {
-    /* erreur explicite : on désamorce le filet et on ouvre directement le PDF */
     window.__pdfLoaded = true;
-    clearTimeout(window.__pdfFallbackTimer);
-    console.error('Error:', error);
-    window.location.href = 'src.pdf';
+    console.error('Impossible de charger le PDF :', error);
+    location.replace(PDF_URL);
   }
 
-  /* Keyboard navigation */
+  /* ---------- Redimensionnement ---------- */
+
+  let lastWidth = viewer.clientWidth;
+  let lastDpr = window.devicePixelRatio;
+  let resizeTimer;
+
+  new ResizeObserver(() => {
+    if (!pages.length) return;
+    /* échelle des couches texte : largeur réellement affichée d'une diapo / largeur du PDF */
+    viewer.style.setProperty('--k', pages[0].wrapper.clientWidth / PW);
+
+    /* re-rendu net seulement si la largeur ou la densité change (pas à chaque variation de hauteur) */
+    const w = viewer.clientWidth;
+    const dpr = window.devicePixelRatio;
+    if (w === lastWidth && dpr === lastDpr) return;
+    lastWidth = w;
+    lastDpr = dpr;
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      for (const p of pages) {
+        if (p.status === 'error') p.status = 'empty';
+        if (wanted.has(p.n) && p.status === 'ready') p.status = 'stale';   /* l'ancienne image reste affichée jusqu'au remplacement */
+        else if (!wanted.has(p.n)) evict(p);
+      }
+      pump();
+    }, 250);
+  }).observe(viewer);
+  /* observe aussi le wrapper de la page 1 : sa largeur change avec la hauteur de la fenêtre (plafond 16:9) */
+  if (pages.length) new ResizeObserver(() => {
+    viewer.style.setProperty('--k', pages[0].wrapper.clientWidth / PW);
+  }).observe(pages[0].wrapper);
+
+  /* ---------- Clavier ---------- */
+
   document.addEventListener('keydown', (e) => {
-    switch(e.key) {
-      case 'ArrowDown':
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if ((window.visualViewport?.scale || 1) > 1.05) return;   /* page zoomée : défilement natif */
+    let target = null;
+    switch (e.key) {
+      case 'ArrowDown': case 'ArrowRight': case 'PageDown':
+        target = currentPage + 1; break;
       case ' ':
-      case 'PageDown':
-        e.preventDefault();
-        goToPage(currentPage + 1);
-        break;
-      case 'ArrowUp':
-      case 'PageUp':
-        e.preventDefault();
-        goToPage(currentPage - 1);
-        break;
-      case 'Home':
-        e.preventDefault();
-        goToPage(1);
-        break;
-      case 'End':
-        e.preventDefault();
-        if (pdfDoc) goToPage(pdfDoc.numPages);
-        break;
+        target = currentPage + (e.shiftKey ? -1 : 1); break;
+      case 'ArrowUp': case 'ArrowLeft': case 'PageUp':
+        target = currentPage - 1; break;
+      case 'Home': target = 1; break;
+      case 'End': target = pdfDoc ? pdfDoc.numPages : null; break;
     }
+    if (target == null) return;
+    e.preventDefault();
+    goToPage(target);
   });
-
-  /* Detect currently visible page during scroll */
-  let scrollTimeout;
-  viewerContainer.addEventListener('scroll', () => {
-    clearTimeout(scrollTimeout);
-    scrollTimeout = setTimeout(() => {
-      const containerRect = viewerContainer.getBoundingClientRect();
-      const containerCenter = containerRect.top + containerRect.height / 2;
-
-      for (let i = 0; i < pageElements.length; i++) {
-        const pageRect = pageElements[i].getBoundingClientRect();
-        if (pageRect.top <= containerCenter && pageRect.bottom >= containerCenter) {
-          currentPage = i + 1;
-          break;
-        }
-      }
-    }, 100);
-  });
-
-  /* Re-rendu à la bonne résolution après redimensionnement */
-  let resizeTimeout;
-  window.addEventListener('resize', () => {
-    clearTimeout(resizeTimeout);
-    resizeTimeout = setTimeout(() => {
-      if (!pdfDoc) return;
-      const placeholderHeight = viewerContainer.clientWidth * placeholderRatio;
-      renderedPages.clear();
-      for (const c of pageElements) {
-        c.replaceChildren();
-        c.style.minHeight = `${placeholderHeight}px`;
-      }
-      /* re-rend immédiatement le voisinage visible ; l'observer fait le reste */
-      for (let n = Math.max(1, currentPage - 1); n <= Math.min(pdfDoc.numPages, currentPage + 2); n++) {
-        renderPage(n);
-      }
-    }, 200);
-  });
-</script>
-
+  </script>
 </body>
 </html>
