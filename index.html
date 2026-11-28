@@ -93,9 +93,9 @@
     }
 
     /* ---- Modes d'affichage (touche F, ou ?fit=contain|cover|width dans l'URL) ----
-       contain : diapo entière visible, marges si besoin (par défaut)
-       cover   : l'écran est rempli, la diapo est rognée au centre (paysage seulement)
-       width   : comportement d'origine, largeur de l'écran, diapos collées, défilement continu */
+       width   : comportement d'origine, largeur de l'écran, diapos collées, défilement continu (par défaut)
+       contain : diapo entière visible, centrée, marges si besoin
+       cover   : l'écran est rempli, la diapo est rognée au centre (paysage seulement) */
     @media (min-aspect-ratio: 1/1) {
       html[data-fit="cover"] .page-wrapper {
         width: 100%;
@@ -647,13 +647,13 @@
 
   /* ---------- Mode d'affichage ---------- */
 
-  const FIT_MODES = ['contain', 'cover', 'width'];
+  const FIT_MODES = ['width', 'contain', 'cover'];
   const FIT_LABELS = { contain: 'Diapo entière', cover: 'Plein écran (rogné)', width: 'Largeur de l\u2019écran' };
   const toast = document.getElementById('fit-toast');
   let toastTimer;
 
   function setFit(mode, announce) {
-    if (!FIT_MODES.includes(mode)) mode = 'contain';
+    if (!FIT_MODES.includes(mode)) mode = 'width';
     const keep = currentPage;
     document.documentElement.dataset.fit = mode;
     try { localStorage.setItem('fit', mode); } catch (e) { /* navigation privée : on ignore */ }
@@ -669,7 +669,8 @@
   (function initFit() {
     let mode = new URLSearchParams(location.search).get('fit');
     if (!FIT_MODES.includes(mode)) { try { mode = localStorage.getItem('fit'); } catch (e) { mode = null; } }
-    document.documentElement.dataset.fit = FIT_MODES.includes(mode) ? mode : 'contain';
+    if (!FIT_MODES.includes(mode)) mode = 'width';   /* mode par défaut */
+    document.documentElement.dataset.fit = mode;
   })();
 
   /* ---------- Clavier ---------- */
