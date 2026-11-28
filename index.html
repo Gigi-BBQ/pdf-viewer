@@ -37,9 +37,17 @@
       html { scroll-behavior: smooth; }
     }
 
-    /* Écrans larges : une diapo « s'aimante » au centre de l'écran */
+    /* Portrait (téléphone) : les diapos s'empilent en continu, léger aimant au centre.
+       Paysage (ordinateur, téléphone couché) : une diapo = un écran entier, centrée, avec arrêt obligatoire. */
+    html { scroll-snap-type: y proximity; }
     @media (min-aspect-ratio: 1/1) {
-      html { scroll-snap-type: y proximity; }
+      html { scroll-snap-type: y mandatory; }
+      .page {
+        min-height: 100vh;
+        min-height: 100svh;       /* svh = hauteur « barres affichées », stable : pas de redimensionnement quand la barre d'état/d'adresse bouge */
+        scroll-snap-align: start;
+        scroll-snap-stop: always; /* un geste = une diapo, pas de saut de plusieurs */
+      }
     }
 
     #viewer {
@@ -56,13 +64,14 @@
       scroll-snap-align: center;
     }
 
-    /* Le wrapper existe toujours : le ratio 16:9 réserve la hauteur exacte, sans aucun saut de mise en page,
-       et sa largeur est plafonnée pour qu'une diapo ne dépasse jamais la hauteur de l'écran. */
+    /* Le wrapper existe toujours : le ratio réserve la hauteur exacte, sans saut de mise en page.
+       Sa largeur est plafonnée pour qu'une diapo tienne entièrement dans l'écran (contain).
+       100svh et non 100dvh : dvh varie quand la barre du navigateur apparaît/disparaît et redimensionnerait la diapo. */
     .page-wrapper {
       position: relative;
       flex: none;
       width: min(100%, calc(100vh * var(--pw) / var(--ph)));
-      width: min(100%, calc(100dvh * var(--pw) / var(--ph)));
+      width: min(100%, calc(100svh * var(--pw) / var(--ph)));
       aspect-ratio: var(--pw) / var(--ph);
       background: #f6f6f6;
       overflow: hidden;
@@ -256,7 +265,7 @@
   function goToPage(n) {
     if (!pdfDoc || n < 1 || n > pdfDoc.numPages) return;
     currentPage = n;
-    pages[n - 1].el.scrollIntoView({ block: 'center', behavior: reducedMotion.matches ? 'auto' : 'smooth' });
+    pages[n - 1].el.scrollIntoView({ block: 'start', behavior: reducedMotion.matches ? 'auto' : 'smooth' });
   }
 
   async function resolveDestPage(dest) {
